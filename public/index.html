@@ -1,0 +1,217 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard Absensi Fingerprint</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: Arial, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      background: #f1f5f9;
+      color: #172033;
+    }
+
+    header {
+      background: #14213d;
+      color: white;
+      padding: 22px;
+    }
+
+    main {
+      max-width: 1100px;
+      margin: auto;
+      padding: 20px;
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 15px;
+    }
+
+    .card, section {
+      background: white;
+      padding: 20px;
+      margin-bottom: 18px;
+      border-radius: 12px;
+      box-shadow: 0 2px 8px #0001;
+    }
+
+    .value {
+      font-size: 25px;
+      font-weight: bold;
+      margin-top: 12px;
+    }
+
+    input, button {
+      padding: 11px;
+      margin: 5px;
+      border-radius: 7px;
+      border: 1px solid #ccc;
+    }
+
+    button {
+      background: #1d4ed8;
+      color: white;
+      border: none;
+      cursor: pointer;
+    }
+
+    .delete {
+      background: #dc2626;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    th, td {
+      padding: 12px;
+      border-bottom: 1px solid #ddd;
+      text-align: left;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <h2>Dashboard Absensi Fingerprint</h2>
+    <p>Sistem Absensi Berbasis ESP32-S3 dan IoT</p>
+  </header>
+
+  <main>
+    <div class="cards">
+      <div class="card">
+        Status Perangkat
+        <div class="value" id="status">Memuat...</div>
+      </div>
+
+      <div class="card">
+        IP ESP32
+        <div class="value" id="ip">-</div>
+      </div>
+
+      <div class="card">
+        Total Absensi
+        <div class="value" id="total">0</div>
+      </div>
+    </div>
+
+    <section>
+      <h3>Pendaftaran Fingerprint</h3>
+      <input id="enrollId" type="number" placeholder="Masukkan ID">
+      <button onclick="enroll()">Daftarkan</button>
+    </section>
+
+    <section>
+      <h3>Hapus Fingerprint</h3>
+      <input id="deleteId" type="number" placeholder="Masukkan ID">
+      <button class="delete" onclick="hapus()">Hapus ID</button>
+    </section>
+
+    <section>
+      <h3>Riwayat Absensi</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>No</th>
+              <th>ID Fingerprint</th>
+              <th>Confidence</th>
+              <th>Waktu</th>
+            </tr>
+          </thead>
+          <tbody id="history">
+            <tr><td colspan="4">Belum ada data</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <p id="message"></p>
+  </main>
+
+  <script>
+    async function updateDashboard() {
+      try {
+        const statusRes = await fetch("/api/status");
+        const attendanceRes = await fetch("/api/attendance");
+
+        const status = await statusRes.json();
+        const records = await attendanceRes.json();
+
+        document.getElementById("status").textContent =
+          status.status || "Belum diketahui";
+
+        document.getElementById("ip").textContent =
+          status.ip || "-";
+
+        document.getElementById("total").textContent =
+          records.length;
+
+        const tbody = document.getElementById("history");
+
+        if (records.length === 0) {
+          tbody.innerHTML =
+            '<tr><td colspan="4">Belum ada data</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = records.map((r, i) => `
+          <tr>
+            <td>${i + 1}</td>
+            <td>${r.finger_id ?? "-"}</td>
+            <td>${r.confidence ?? "-"}</td>
+            <td>${r.waktu ?? "-"}</td>
+          </tr>
+        `).join("");
+
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    async function kirim(url, id) {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ id: Number(id) })
+      });
+
+      const result = await response.json();
+      document.getElementById("message").textContent =
+        result.message;
+    }
+
+    function enroll() {
+      kirim("/api/enroll",
+        document.getElementById("enrollId").value);
+    }
+
+    function hapus() {
+      const id = document.getElementById("deleteId").value;
+
+      if (confirm("Hapus fingerprint ID " + id + "?")) {
+        kirim("/api/delete", id);
+      }
+    }
+
+    updateDashboard();
+    setInterval(updateDashboard, 2000);
+  </script>
+</body>
+</html>
